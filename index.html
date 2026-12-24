@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Plate vs Plate — Delivery vs Dine-in vs Takeaway</title>
+<title>PlateRate — Lahore Delivery vs Dine-in vs Takeaway vs Mart Prices</title>
+<meta name="claude:search" content="PlateRate: a Lahore, Pakistan price-comparison tool showing famous restaurants' Foodpanda delivery prices against estimated dine-in/takeaway prices in PKR, with real menu links, plus a grocery mart section comparing Panda Mart, Metro, Al-Fatah and Rainbow Cash & Carry staple prices. People pick a restaurant and dish or browse the mart table to see price gaps and markups. Resembles a savings calculator or price-tracker app.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
@@ -11,6 +12,7 @@
   .card-win { box-shadow: 0 0 0 2px #16a34a inset; }
   .card-lose { box-shadow: 0 0 0 2px #dc2626 inset; }
   input[type="range"] { accent-color: #4f46e5; }
+  .tab-btn.active { background: #4f46e5; color: #fff; }
   ::-webkit-scrollbar { height: 8px; width: 8px; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 </style>
@@ -19,12 +21,23 @@
 
 <header class="bg-gradient-to-r from-indigo-600 to-violet-600 text-white">
   <div class="max-w-6xl mx-auto px-4 py-8">
-    <h1 class="text-3xl md:text-4xl font-bold">🍽️ Plate vs Plate</h1>
-    <p class="mt-2 text-indigo-100 max-w-2xl">Same dish, three ways to get it. See what delivery, takeaway and dine-in actually cost once menu markups, service fees and tips are added up — and why "free delivery" rarely means free.</p>
+    <h1 class="text-3xl md:text-4xl font-bold">🍽️ PlateRate</h1>
+    <p class="mt-2 text-indigo-100 max-w-2xl">Lahore food &amp; grocery prices, side by side. See what delivery, takeaway and dine-in really cost at famous Lahore restaurants — and compare mart prices at Panda Mart, Metro, Al-Fatah and Rainbow.</p>
+    <div class="mt-5 flex gap-2">
+      <button id="tabRestaurantsBtn" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/20 hover:bg-white/30">🍴 Restaurants</button>
+      <button id="tabMartsBtn" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/20 hover:bg-white/30">🛒 Marts</button>
+    </div>
   </div>
 </header>
 
 <main class="max-w-6xl mx-auto px-4 py-8 space-y-10">
+
+<!-- ================= RESTAURANTS VIEW ================= -->
+<div id="viewRestaurants" class="space-y-10">
+
+  <div class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 px-4 py-3 text-xs leading-relaxed">
+    <b>How prices are built:</b> item prices are pulled from public Foodpanda Lahore restaurant listings and (for Nando's) its official menu — real, sourced numbers. Most restaurants don't publish a separate delivery-app price vs in-store price, so <b>dine-in/takeaway prices here are estimated</b> by removing a markup (15–30%, based on Pakistani press investigations into Foodpanda commission pass-through, e.g. Profit by Pakistan Today, Dawn) from the listed delivery price. Treat dine-in figures as informed estimates, not scraped restaurant receipts.
+  </div>
 
   <!-- Controls -->
   <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
@@ -49,13 +62,16 @@
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
       <div>
-        <label for="dineTipRange" class="block text-xs font-medium text-slate-500 mb-1">Dine-in tip: <span id="dineTipVal">18</span>%</label>
-        <input id="dineTipRange" type="range" min="0" max="30" value="18" class="w-full">
+        <label for="dineTipRange" class="block text-xs font-medium text-slate-500 mb-1">Dine-in service/tip: <span id="dineTipVal">10</span>%</label>
+        <input id="dineTipRange" type="range" min="0" max="20" value="10" class="w-full">
       </div>
       <div>
-        <label for="deliveryTipRange" class="block text-xs font-medium text-slate-500 mb-1">Delivery tip: <span id="deliveryTipVal">15</span>%</label>
-        <input id="deliveryTipRange" type="range" min="0" max="30" value="15" class="w-full">
+        <label for="deliveryTipRange" class="block text-xs font-medium text-slate-500 mb-1">Delivery rider tip: <span id="deliveryTipVal">0</span>%</label>
+        <input id="deliveryTipRange" type="range" min="0" max="20" value="0" class="w-full">
       </div>
+    </div>
+    <div class="mt-4 text-sm">
+      <a id="menuLink" href="#" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-medium">📋 View real Foodpanda/official menu ↗</a>
     </div>
   </section>
 
@@ -69,7 +85,7 @@
   <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
     <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
       <h2 class="text-lg font-semibold">Average cost by cuisine &amp; channel</h2>
-      <p class="text-xs text-slate-500">One item per restaurant, default tips, qty 1</p>
+      <p class="text-xs text-slate-500">One item per restaurant, default tips, qty 1, PKR</p>
     </div>
     <div class="relative" style="height:340px;">
       <canvas id="cuisineChart"></canvas>
@@ -106,75 +122,135 @@
     </div>
   </section>
 
-  <footer class="text-xs text-slate-400 pb-6">
-    Illustrative sample data for a prototype — not live prices from any delivery platform. Fee model: ~12% platform service fee, $3.99 delivery fee, $2 small-order fee under $12, 8% sales tax.
+  <footer class="text-xs text-slate-400 pb-2">
+    Restaurant item prices sourced from public Foodpanda Lahore listings (undated snapshots, vary by branch/promo) and Nando's official menu (nandos.pk). Fee model: ~5% platform service fee (estimated, Foodpanda PK doesn't publish a fixed rate), Rs 99 flat delivery fee (estimated), ~16% Punjab sales tax on restaurant services (approximate, can vary by payment method/scheme). Not live prices — check each restaurant's current Foodpanda listing via "View menu" for today's figures.
   </footer>
+</div>
+
+<!-- ================= MARTS VIEW ================= -->
+<div id="viewMarts" class="space-y-10 hidden">
+
+  <div class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 px-4 py-3 text-xs leading-relaxed">
+    <b>How this data is built:</b> Panda Mart (Foodpanda's grocery darkstores) is the only one of these four retailers with genuinely public, itemized online prices, so its column is sourced directly from live foodpanda.pk product listings. Metro, Al-Fatah and Rainbow Cash &amp; Carry don't publish item-level prices online — their columns are <b>modeled estimates</b> (Metro ≈3–5% below, Al-Fatah ≈5–8% above Panda Mart, based on a 2023 Picodi.com basket study showing Al-Fatah pricier than discount chains). Rainbow has no public pricing at all, so it's shown as "no data."
+  </div>
+
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+      <h2 class="text-lg font-semibold">Grocery staples across Lahore marts</h2>
+      <p class="text-xs text-slate-500">Prices in PKR, per listed unit</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left text-slate-500 border-b border-slate-200">
+            <th class="py-2 pr-4">Item</th>
+            <th class="py-2 pr-4 text-right">Panda Mart <span class="text-[10px] font-normal text-green-600">(sourced)</span></th>
+            <th class="py-2 pr-4 text-right">Metro <span class="text-[10px] font-normal text-slate-400">(estimated)</span></th>
+            <th class="py-2 pr-4 text-right">Al-Fatah <span class="text-[10px] font-normal text-slate-400">(estimated)</span></th>
+            <th class="py-2 pr-4 text-right">Rainbow</th>
+          </tr>
+        </thead>
+        <tbody id="martTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+      <h2 class="text-lg font-semibold">Cheapest mart per item</h2>
+      <p class="text-xs text-slate-500">Among retailers with real/modeled prices</p>
+    </div>
+    <div class="relative" style="height:340px;">
+      <canvas id="martChart"></canvas>
+    </div>
+  </section>
+
+  <footer class="text-xs text-slate-400 pb-2">
+    For context, Pakistan Bureau of Statistics' latest weekly Sensitive Price Indicator (week ended 17 Dec 2026) recorded Lahore market averages for loose/unbranded staples: milk Rs 218/L, sugar Rs 133/kg, eggs Rs 302/dozen, masoor daal Rs 245/kg, cooking oil 5L tin Rs 3,140, atta 20kg bag Rs 2,830. These run lower than the branded, packaged prices above since packaging and branding add a premium over loose/generic goods — it's a useful floor, not a same-product comparison. Metro's own site confirms free delivery above Rs 2,000 on Lahore orders; no further retailer-specific pricing is publicly available for Metro, Al-Fatah or Rainbow at this time.
+  </footer>
+</div>
+
 </main>
 
 <script>
+/* ---------------- RESTAURANTS DATA ---------------- */
 const PLATFORM = {
-  serviceFeePct: 0.12,
-  deliveryFee: 3.99,
-  smallOrderThreshold: 12,
-  smallOrderFee: 2.00,
-  salesTaxPct: 0.08,
+  serviceFeePct: 0.05,
+  deliveryFee: 99,
+  salesTaxPct: 0.16,
 };
 
 const RESTAURANTS = [
-  { name: "Burger Barn", cuisine: "American", deliveryMarkupPct: 22, takeawayDiscountPct: 0, items: [
-      {name:"Classic Cheeseburger", basePrice: 9.50},
-      {name:"Bacon Double Burger", basePrice: 12.00},
-      {name:"Crispy Chicken Sandwich", basePrice: 10.50},
-      {name:"Loaded Fries", basePrice: 6.50},
-  ]},
-  { name: "Golden Dragon", cuisine: "Chinese", deliveryMarkupPct: 30, takeawayDiscountPct: 0, items: [
-      {name:"Kung Pao Chicken", basePrice: 13.00},
-      {name:"Beef and Broccoli", basePrice: 14.50},
-      {name:"Vegetable Lo Mein", basePrice: 11.00},
-      {name:"Spring Rolls (4pc)", basePrice: 6.00},
-  ]},
-  { name: "Napoli Pizza Co.", cuisine: "Pizza", deliveryMarkupPct: 15, takeawayDiscountPct: 0, items: [
-      {name:"Margherita Pizza (12\")", basePrice: 14.00},
-      {name:"Pepperoni Pizza (12\")", basePrice: 16.00},
-      {name:"Garlic Knots", basePrice: 5.50},
-      {name:"Caesar Salad", basePrice: 8.00},
-  ]},
-  { name: "Taqueria Sol", cuisine: "Mexican", deliveryMarkupPct: 18, takeawayDiscountPct: 5, items: [
-      {name:"Carne Asada Tacos (3)", basePrice: 10.00},
-      {name:"Chicken Burrito", basePrice: 11.50},
-      {name:"Guac & Chips", basePrice: 6.00},
-      {name:"Quesadilla", basePrice: 9.00},
-  ]},
-  { name: "Saffron Table", cuisine: "Indian", deliveryMarkupPct: 28, takeawayDiscountPct: 0, items: [
-      {name:"Butter Chicken", basePrice: 15.00},
-      {name:"Chana Masala", basePrice: 12.00},
-      {name:"Garlic Naan (2)", basePrice: 4.50},
-      {name:"Lamb Biryani", basePrice: 16.50},
-  ]},
-  { name: "Umi Sushi", cuisine: "Japanese", deliveryMarkupPct: 25, takeawayDiscountPct: 0, items: [
-      {name:"California Roll", basePrice: 8.00},
-      {name:"Spicy Tuna Roll", basePrice: 9.50},
-      {name:"Salmon Nigiri (2pc)", basePrice: 7.00},
-      {name:"Chicken Teriyaki Bowl", basePrice: 13.00},
-  ]},
-  { name: "Morning Grind Cafe", cuisine: "Cafe & Breakfast", deliveryMarkupPct: 20, takeawayDiscountPct: 0, items: [
-      {name:"Avocado Toast", basePrice: 9.00},
-      {name:"Breakfast Burrito", basePrice: 10.00},
-      {name:"Pancake Stack", basePrice: 8.50},
-      {name:"Latte", basePrice: 4.50},
-  ]},
-  { name: "Olive & Thyme", cuisine: "Mediterranean", deliveryMarkupPct: 17, takeawayDiscountPct: 0, items: [
-      {name:"Chicken Shawarma Plate", basePrice: 13.50},
-      {name:"Falafel Wrap", basePrice: 9.50},
-      {name:"Hummus & Pita", basePrice: 6.50},
-      {name:"Greek Salad", basePrice: 8.00},
-  ]},
+  { name: "Bundu Khan", cuisine: "BBQ & Karahi", deliveryMarkupPct: 22,
+    menuUrl: "https://www.foodpanda.pk/chain/cz7fp/bundu-khan-restaurant",
+    items: [
+      { name: "Chicken Leg Tikka", price: 840 },
+      { name: "Garlic Naan", price: 340 },
+      { name: "Chicken Karahi (Full)", price: 2010 },
+      { name: "Chicken Seekh Kebab", price: 1630 },
+    ]},
+  { name: "Howdy", cuisine: "Burgers", deliveryMarkupPct: 25,
+    menuUrl: "https://www.foodpanda.pk/restaurant/kcnc/howdy-mm-alam-road",
+    items: [
+      { name: "Son Of A Bun", price: 1249 },
+      { name: "Yay Cheese", price: 1099 },
+      { name: "Rango Tango", price: 1049 },
+      { name: "Wrangler", price: 999 },
+    ]},
+  { name: "Salt'n Pepper Express", cuisine: "Pakistani & BBQ", deliveryMarkupPct: 20,
+    menuUrl: "https://www.foodpanda.pk/restaurant/y0v9",
+    items: [
+      { name: "Stuffed Chicken Breast", price: 1512 },
+      { name: "Club Sandwich", price: 1000 },
+      { name: "Boneless Chicken Malai Boti", price: 1672 },
+      { name: "Chicken Tikka Leg", price: 712 },
+    ]},
+  { name: "Yum Chinese & Thai", cuisine: "Chinese", deliveryMarkupPct: 28,
+    menuUrl: "https://www.foodpanda.pk/restaurant/t5jc/yum-chinese-gulberg",
+    items: [
+      { name: "Chicken Manchurian", price: 2195 },
+      { name: "Kung Pao Chicken", price: 2195 },
+      { name: "Chicken Vegetable Clear Soup", price: 2095 },
+    ]},
+  { name: "Cafe Aylanto", cuisine: "Continental & Fine Dining", deliveryMarkupPct: 18,
+    menuUrl: "https://www.foodpanda.pk/restaurant/s1ff/cafe-aylanto",
+    items: [
+      { name: "Margherita Pizza (serves 2-3)", price: 1985 },
+      { name: "Classic Lasagna", price: 1895 },
+      { name: "Moroccan Chicken", price: 2965 },
+      { name: "Spicy Chicken Pizza", price: 2495 },
+    ]},
+  { name: "Butt Karahi", cuisine: "BBQ & Karahi", deliveryMarkupPct: 22,
+    menuUrl: "https://www.foodpanda.pk/restaurant/nbqx/butt-karahi-and-tikka-qadeem-or-asli-lakhshmi-chowk-lahore-wale",
+    items: [
+      { name: "Chicken Karahi (Half)", price: 1375 },
+      { name: "Chicken Karahi (Full)", price: 1875 },
+    ]},
+  { name: "Lahore Homemade Biryani", cuisine: "Biryani", deliveryMarkupPct: 20,
+    menuUrl: "https://foodpanda.pk/restaurant/zjyj/lahore-homemade-biryani",
+    items: [
+      { name: "Chicken Biryani (w/ Salad & Raita)", price: 400 },
+    ]},
+  { name: "Nando's Pakistan", cuisine: "Peri-Peri & Fast Food", deliveryMarkupPct: 20, sourceIsDineIn: true,
+    menuUrl: "https://www.nandos.pk/eat/menu",
+    items: [
+      { name: "Mediterranean Salad", price: 450 },
+      { name: "Cheesecake (slice)", price: 720 },
+      { name: "Side (Regular)", price: 370 },
+      { name: "Side (Large)", price: 490 },
+    ]},
 ];
 
 function computeTotals(restaurant, item, qty, dineTipPct, deliveryTipPct) {
-  const dineUnit = item.basePrice;
-  const takeawayUnit = item.basePrice * (1 - restaurant.takeawayDiscountPct / 100);
-  const deliveryUnit = item.basePrice * (1 + restaurant.deliveryMarkupPct / 100);
+  let dineUnit, deliveryUnit;
+  if (restaurant.sourceIsDineIn) {
+    dineUnit = item.price;
+    deliveryUnit = item.price * (1 + restaurant.deliveryMarkupPct / 100);
+  } else {
+    deliveryUnit = item.price;
+    dineUnit = item.price / (1 + restaurant.deliveryMarkupPct / 100);
+  }
+  const takeawayUnit = dineUnit;
 
   const dineSubtotal = dineUnit * qty;
   const takeawaySubtotal = takeawayUnit * qty;
@@ -187,21 +263,20 @@ function computeTotals(restaurant, item, qty, dineTipPct, deliveryTipPct) {
   const dineTip = dineSubtotal * (dineTipPct / 100);
   const deliveryServiceFee = deliverySubtotal * PLATFORM.serviceFeePct;
   const deliveryDeliveryFee = PLATFORM.deliveryFee;
-  const deliverySmallOrderFee = deliverySubtotal < PLATFORM.smallOrderThreshold ? PLATFORM.smallOrderFee : 0;
   const deliveryTip = deliverySubtotal * (deliveryTipPct / 100);
 
   const dineTotal = dineSubtotal + dineTax + dineTip;
   const takeawayTotal = takeawaySubtotal + takeawayTax;
-  const deliveryTotal = deliverySubtotal + deliveryTax + deliveryServiceFee + deliveryDeliveryFee + deliverySmallOrderFee + deliveryTip;
+  const deliveryTotal = deliverySubtotal + deliveryTax + deliveryServiceFee + deliveryDeliveryFee + deliveryTip;
 
   return {
     dine: { unit: dineUnit, subtotal: dineSubtotal, tax: dineTax, tip: dineTip, total: dineTotal },
     takeaway: { unit: takeawayUnit, subtotal: takeawaySubtotal, tax: takeawayTax, total: takeawayTotal },
-    delivery: { unit: deliveryUnit, subtotal: deliverySubtotal, tax: deliveryTax, serviceFee: deliveryServiceFee, deliveryFee: deliveryDeliveryFee, smallOrderFee: deliverySmallOrderFee, tip: deliveryTip, total: deliveryTotal },
+    delivery: { unit: deliveryUnit, subtotal: deliverySubtotal, tax: deliveryTax, serviceFee: deliveryServiceFee, deliveryFee: deliveryDeliveryFee, tip: deliveryTip, total: deliveryTotal },
   };
 }
 
-const fmt = (n) => '$' + n.toFixed(2);
+const fmt = (n) => 'Rs ' + Math.round(n).toLocaleString('en-US');
 
 function allItems() {
   const out = [];
@@ -265,6 +340,8 @@ function render() {
   const deliveryTip = parseInt(document.getElementById('deliveryTipRange').value, 10);
 
   const totals = computeTotals(restaurant, item, qty, dineTip, deliveryTip);
+  const menuLink = document.getElementById('menuLink');
+  menuLink.href = restaurant.menuUrl;
   renderCards(restaurant, item, totals);
   renderChart();
   renderTable();
@@ -278,13 +355,13 @@ function renderCards(restaurant, item, totals) {
   const pctVsDine = (extraVsDine / totals.dine.total) * 100;
   document.getElementById('insightBanner').innerHTML =
     extraVsDine > 0
-      ? `Ordering <b>${item.name}</b> from <b>${restaurant.name}</b> via delivery costs <b>${fmt(extraVsDine)} (+${pctVsDine.toFixed(0)}%)</b> more than dining in — menu markup, service fee, delivery fee and tip combined.`
+      ? `Ordering <b>${item.name}</b> from <b>${restaurant.name}</b> via delivery costs <b>${fmt(extraVsDine)} (+${pctVsDine.toFixed(0)}%)</b> more than dining in — menu markup, platform fee, delivery fee and tip combined.`
       : `For this order, delivery isn't the most expensive option — check the breakdown below.`;
 
   const cards = [
-    { key: 'dine', label: 'Dine-in', icon: '🍴', detail: ['Subtotal', fmt(totals.dine.subtotal), 'Tax', fmt(totals.dine.tax), 'Tip', fmt(totals.dine.tip)] },
-    { key: 'takeaway', label: 'Takeaway', icon: '🥡', detail: ['Subtotal', fmt(totals.takeaway.subtotal), 'Tax', fmt(totals.takeaway.tax)] },
-    { key: 'delivery', label: 'Delivery', icon: '🛵', detail: ['Subtotal', fmt(totals.delivery.subtotal), 'Tax', fmt(totals.delivery.tax), 'Service fee', fmt(totals.delivery.serviceFee), 'Delivery fee', fmt(totals.delivery.deliveryFee), ...(totals.delivery.smallOrderFee ? ['Small order fee', fmt(totals.delivery.smallOrderFee)] : []), 'Tip', fmt(totals.delivery.tip)] },
+    { key: 'dine', label: 'Dine-in', icon: '🍴', detail: ['Subtotal', fmt(totals.dine.subtotal), 'Sales tax', fmt(totals.dine.tax), 'Service/tip', fmt(totals.dine.tip)] },
+    { key: 'takeaway', label: 'Takeaway', icon: '🥡', detail: ['Subtotal', fmt(totals.takeaway.subtotal), 'Sales tax', fmt(totals.takeaway.tax)] },
+    { key: 'delivery', label: 'Delivery', icon: '🛵', detail: ['Subtotal', fmt(totals.delivery.subtotal), 'Sales tax', fmt(totals.delivery.tax), 'Platform fee', fmt(totals.delivery.serviceFee), 'Delivery fee', fmt(totals.delivery.deliveryFee), 'Rider tip', fmt(totals.delivery.tip)] },
   ];
 
   document.getElementById('cardsRow').innerHTML = cards.map(c => {
@@ -340,8 +417,8 @@ function renderChart() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v } } },
-      plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: ctx2 => `${ctx2.dataset.label}: $${ctx2.parsed.y.toFixed(2)}` } } }
+      scales: { y: { beginAtZero: true, ticks: { callback: v => 'Rs ' + v } } },
+      plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: ctx2 => `${ctx2.dataset.label}: Rs ${Math.round(ctx2.parsed.y).toLocaleString('en-US')}` } } }
     }
   });
 }
@@ -372,8 +449,79 @@ function renderTable() {
     </tr>`).join('');
 }
 
+/* ---------------- MARTS DATA ---------------- */
+const MART_ITEMS = [
+  { name: "Milk (1L, Olper's Full Cream)", pandamart: 350 },
+  { name: "Sugar (1kg)", pandamart: 177 },
+  { name: "Eggs (Dozen)", pandamart: 297 },
+  { name: "Basmati Rice (1kg, Guard Awami)", pandamart: 295 },
+  { name: "Red Lentils / Masoor Daal (1kg)", pandamart: 234 },
+  { name: "Cooking Oil (Dalda, 4.5L bottle)", pandamart: 2850 },
+  { name: "Coca-Cola (1.5L)", pandamart: 174 },
+  { name: "Tea (Lipton Danedar, 170g)", pandamart: 380 },
+  { name: "Wheat Flour / Atta (10kg)", pandamart: 1475 },
+];
+const METRO_FACTOR = 0.96;
+const ALFATAH_FACTOR = 1.07;
+
+function renderMartTable() {
+  document.getElementById('martTableBody').innerHTML = MART_ITEMS.map(it => {
+    const metro = it.pandamart * METRO_FACTOR;
+    const alfatah = it.pandamart * ALFATAH_FACTOR;
+    const prices = [it.pandamart, metro, alfatah];
+    const cheapest = Math.min(...prices);
+    const cellCls = (v) => v === cheapest ? 'text-green-600 font-semibold' : '';
+    return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+      <td class="py-2 pr-4">${it.name}</td>
+      <td class="py-2 pr-4 text-right ${cellCls(it.pandamart)}">${fmt(it.pandamart)}</td>
+      <td class="py-2 pr-4 text-right ${cellCls(metro)}">${fmt(metro)}</td>
+      <td class="py-2 pr-4 text-right ${cellCls(alfatah)}">${fmt(alfatah)}</td>
+      <td class="py-2 pr-4 text-right text-slate-400 italic">no data</td>
+    </tr>`;
+  }).join('');
+}
+
+let martChartInstance = null;
+function renderMartChart() {
+  const ctx = document.getElementById('martChart').getContext('2d');
+  if (martChartInstance) martChartInstance.destroy();
+  martChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: MART_ITEMS.map(it => it.name),
+      datasets: [
+        { label: 'Panda Mart', data: MART_ITEMS.map(it => it.pandamart), backgroundColor: '#dc2626' },
+        { label: 'Metro (est.)', data: MART_ITEMS.map(it => it.pandamart * METRO_FACTOR), backgroundColor: '#16a34a' },
+        { label: 'Al-Fatah (est.)', data: MART_ITEMS.map(it => it.pandamart * ALFATAH_FACTOR), backgroundColor: '#f59e0b' },
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      scales: { x: { beginAtZero: true, ticks: { callback: v => 'Rs ' + v } } },
+      plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: ctx2 => `${ctx2.dataset.label}: Rs ${Math.round(ctx2.parsed.x).toLocaleString('en-US')}` } } }
+    }
+  });
+}
+
+/* ---------------- TABS / ROUTING ---------------- */
+function showTab(tab) {
+  const isMarts = tab === 'marts';
+  document.getElementById('viewRestaurants').classList.toggle('hidden', isMarts);
+  document.getElementById('viewMarts').classList.toggle('hidden', !isMarts);
+  document.getElementById('tabRestaurantsBtn').classList.toggle('active', !isMarts);
+  document.getElementById('tabMartsBtn').classList.toggle('active', isMarts);
+  if (isMarts) { renderMartTable(); renderMartChart(); }
+}
+document.getElementById('tabRestaurantsBtn').addEventListener('click', () => { location.hash = 'restaurants'; });
+document.getElementById('tabMartsBtn').addEventListener('click', () => { location.hash = 'marts'; });
+window.addEventListener('hashchange', () => showTab(location.hash.replace('#', '')));
+
 populateSelectors();
 render();
+showTab(location.hash.replace('#', '') === 'marts' ? 'marts' : 'restaurants');
 </script>
+
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
