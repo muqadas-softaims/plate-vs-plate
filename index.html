@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Plate vs Plate — Delivery vs Dine-in vs Takeaway</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  .card-win { box-shadow: 0 0 0 2px #16a34a inset; }
+  .card-lose { box-shadow: 0 0 0 2px #dc2626 inset; }
+  input[type="range"] { accent-color: #4f46e5; }
+  ::-webkit-scrollbar { height: 8px; width: 8px; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<header class="bg-gradient-to-r from-indigo-600 to-violet-600 text-white">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <h1 class="text-3xl md:text-4xl font-bold">🍽️ Plate vs Plate</h1>
+    <p class="mt-2 text-indigo-100 max-w-2xl">Same dish, three ways to get it. See what delivery, takeaway and dine-in actually cost once menu markups, service fees and tips are added up — and why "free delivery" rarely means free.</p>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-8 space-y-10">
+
+  <!-- Controls -->
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <h2 class="text-lg font-semibold mb-4">Build an order</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div>
+        <label for="cuisineFilter" class="block text-xs font-medium text-slate-500 mb-1">Cuisine</label>
+        <select id="cuisineFilter" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+      </div>
+      <div>
+        <label for="restaurantSelect" class="block text-xs font-medium text-slate-500 mb-1">Restaurant</label>
+        <select id="restaurantSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+      </div>
+      <div>
+        <label for="itemSelect" class="block text-xs font-medium text-slate-500 mb-1">Item</label>
+        <select id="itemSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+      </div>
+      <div>
+        <label for="qtyInput" class="block text-xs font-medium text-slate-500 mb-1">Quantity</label>
+        <input id="qtyInput" type="number" min="1" max="10" value="1" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+      <div>
+        <label for="dineTipRange" class="block text-xs font-medium text-slate-500 mb-1">Dine-in tip: <span id="dineTipVal">18</span>%</label>
+        <input id="dineTipRange" type="range" min="0" max="30" value="18" class="w-full">
+      </div>
+      <div>
+        <label for="deliveryTipRange" class="block text-xs font-medium text-slate-500 mb-1">Delivery tip: <span id="deliveryTipVal">15</span>%</label>
+        <input id="deliveryTipRange" type="range" min="0" max="30" value="15" class="w-full">
+      </div>
+    </div>
+  </section>
+
+  <!-- Comparison cards -->
+  <section>
+    <div id="insightBanner" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm font-medium"></div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="cardsRow"></div>
+  </section>
+
+  <!-- Chart -->
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+      <h2 class="text-lg font-semibold">Average cost by cuisine &amp; channel</h2>
+      <p class="text-xs text-slate-500">One item per restaurant, default tips, qty 1</p>
+    </div>
+    <div class="relative" style="height:340px;">
+      <canvas id="cuisineChart"></canvas>
+    </div>
+  </section>
+
+  <!-- Table -->
+  <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+      <h2 class="text-lg font-semibold">Every dish, every channel</h2>
+      <div class="flex items-center gap-2">
+        <label for="sortSelect" class="text-xs text-slate-500">Sort by</label>
+        <select id="sortSelect" class="border border-slate-300 rounded-lg px-2 py-1 text-sm">
+          <option value="markup-desc">Delivery markup (highest first)</option>
+          <option value="markup-asc">Delivery markup (lowest first)</option>
+          <option value="restaurant">Restaurant name</option>
+        </select>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left text-slate-500 border-b border-slate-200">
+            <th class="py-2 pr-4">Restaurant</th>
+            <th class="py-2 pr-4">Item</th>
+            <th class="py-2 pr-4 text-right">Dine-in</th>
+            <th class="py-2 pr-4 text-right">Takeaway</th>
+            <th class="py-2 pr-4 text-right">Delivery</th>
+            <th class="py-2 pr-4 text-right">Delivery markup</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="text-xs text-slate-400 pb-6">
+    Illustrative sample data for a prototype — not live prices from any delivery platform. Fee model: ~12% platform service fee, $3.99 delivery fee, $2 small-order fee under $12, 8% sales tax.
+  </footer>
+</main>
+
+<script>
+const PLATFORM = {
+  serviceFeePct: 0.12,
+  deliveryFee: 3.99,
+  smallOrderThreshold: 12,
+  smallOrderFee: 2.00,
+  salesTaxPct: 0.08,
+};
+
+const RESTAURANTS = [
+  { name: "Burger Barn", cuisine: "American", deliveryMarkupPct: 22, takeawayDiscountPct: 0, items: [
+      {name:"Classic Cheeseburger", basePrice: 9.50},
+      {name:"Bacon Double Burger", basePrice: 12.00},
+      {name:"Crispy Chicken Sandwich", basePrice: 10.50},
+      {name:"Loaded Fries", basePrice: 6.50},
+  ]},
+  { name: "Golden Dragon", cuisine: "Chinese", deliveryMarkupPct: 30, takeawayDiscountPct: 0, items: [
+      {name:"Kung Pao Chicken", basePrice: 13.00},
+      {name:"Beef and Broccoli", basePrice: 14.50},
+      {name:"Vegetable Lo Mein", basePrice: 11.00},
+      {name:"Spring Rolls (4pc)", basePrice: 6.00},
+  ]},
+  { name: "Napoli Pizza Co.", cuisine: "Pizza", deliveryMarkupPct: 15, takeawayDiscountPct: 0, items: [
+      {name:"Margherita Pizza (12\")", basePrice: 14.00},
+      {name:"Pepperoni Pizza (12\")", basePrice: 16.00},
+      {name:"Garlic Knots", basePrice: 5.50},
+      {name:"Caesar Salad", basePrice: 8.00},
+  ]},
+  { name: "Taqueria Sol", cuisine: "Mexican", deliveryMarkupPct: 18, takeawayDiscountPct: 5, items: [
+      {name:"Carne Asada Tacos (3)", basePrice: 10.00},
+      {name:"Chicken Burrito", basePrice: 11.50},
+      {name:"Guac & Chips", basePrice: 6.00},
+      {name:"Quesadilla", basePrice: 9.00},
+  ]},
+  { name: "Saffron Table", cuisine: "Indian", deliveryMarkupPct: 28, takeawayDiscountPct: 0, items: [
+      {name:"Butter Chicken", basePrice: 15.00},
+      {name:"Chana Masala", basePrice: 12.00},
+      {name:"Garlic Naan (2)", basePrice: 4.50},
+      {name:"Lamb Biryani", basePrice: 16.50},
+  ]},
+  { name: "Umi Sushi", cuisine: "Japanese", deliveryMarkupPct: 25, takeawayDiscountPct: 0, items: [
+      {name:"California Roll", basePrice: 8.00},
+      {name:"Spicy Tuna Roll", basePrice: 9.50},
+      {name:"Salmon Nigiri (2pc)", basePrice: 7.00},
+      {name:"Chicken Teriyaki Bowl", basePrice: 13.00},
+  ]},
+  { name: "Morning Grind Cafe", cuisine: "Cafe & Breakfast", deliveryMarkupPct: 20, takeawayDiscountPct: 0, items: [
+      {name:"Avocado Toast", basePrice: 9.00},
+      {name:"Breakfast Burrito", basePrice: 10.00},
+      {name:"Pancake Stack", basePrice: 8.50},
+      {name:"Latte", basePrice: 4.50},
+  ]},
+  { name: "Olive & Thyme", cuisine: "Mediterranean", deliveryMarkupPct: 17, takeawayDiscountPct: 0, items: [
+      {name:"Chicken Shawarma Plate", basePrice: 13.50},
+      {name:"Falafel Wrap", basePrice: 9.50},
+      {name:"Hummus & Pita", basePrice: 6.50},
+      {name:"Greek Salad", basePrice: 8.00},
+  ]},
+];
+
+function computeTotals(restaurant, item, qty, dineTipPct, deliveryTipPct) {
+  const dineUnit = item.basePrice;
+  const takeawayUnit = item.basePrice * (1 - restaurant.takeawayDiscountPct / 100);
+  const deliveryUnit = item.basePrice * (1 + restaurant.deliveryMarkupPct / 100);
+
+  const dineSubtotal = dineUnit * qty;
+  const takeawaySubtotal = takeawayUnit * qty;
+  const deliverySubtotal = deliveryUnit * qty;
+
+  const dineTax = dineSubtotal * PLATFORM.salesTaxPct;
+  const takeawayTax = takeawaySubtotal * PLATFORM.salesTaxPct;
+  const deliveryTax = deliverySubtotal * PLATFORM.salesTaxPct;
+
+  const dineTip = dineSubtotal * (dineTipPct / 100);
+  const deliveryServiceFee = deliverySubtotal * PLATFORM.serviceFeePct;
+  const deliveryDeliveryFee = PLATFORM.deliveryFee;
+  const deliverySmallOrderFee = deliverySubtotal < PLATFORM.smallOrderThreshold ? PLATFORM.smallOrderFee : 0;
+  const deliveryTip = deliverySubtotal * (deliveryTipPct / 100);
+
+  const dineTotal = dineSubtotal + dineTax + dineTip;
+  const takeawayTotal = takeawaySubtotal + takeawayTax;
+  const deliveryTotal = deliverySubtotal + deliveryTax + deliveryServiceFee + deliveryDeliveryFee + deliverySmallOrderFee + deliveryTip;
+
+  return {
+    dine: { unit: dineUnit, subtotal: dineSubtotal, tax: dineTax, tip: dineTip, total: dineTotal },
+    takeaway: { unit: takeawayUnit, subtotal: takeawaySubtotal, tax: takeawayTax, total: takeawayTotal },
+    delivery: { unit: deliveryUnit, subtotal: deliverySubtotal, tax: deliveryTax, serviceFee: deliveryServiceFee, deliveryFee: deliveryDeliveryFee, smallOrderFee: deliverySmallOrderFee, tip: deliveryTip, total: deliveryTotal },
+  };
+}
+
+const fmt = (n) => '$' + n.toFixed(2);
+
+function allItems() {
+  const out = [];
+  RESTAURANTS.forEach(r => r.items.forEach(it => out.push({ restaurant: r, item: it })));
+  return out;
+}
+
+function populateSelectors() {
+  const cuisineSel = document.getElementById('cuisineFilter');
+  const cuisines = ['All', ...new Set(RESTAURANTS.map(r => r.cuisine))];
+  cuisineSel.innerHTML = cuisines.map(c => `<option value="${c}">${c}</option>`).join('');
+
+  cuisineSel.addEventListener('change', () => { populateRestaurants(); render(); });
+  document.getElementById('restaurantSelect').addEventListener('change', () => { populateItems(); render(); });
+  document.getElementById('itemSelect').addEventListener('change', render);
+  document.getElementById('qtyInput').addEventListener('input', render);
+  document.getElementById('dineTipRange').addEventListener('input', () => {
+    document.getElementById('dineTipVal').textContent = document.getElementById('dineTipRange').value;
+    render();
+  });
+  document.getElementById('deliveryTipRange').addEventListener('input', () => {
+    document.getElementById('deliveryTipVal').textContent = document.getElementById('deliveryTipRange').value;
+    render();
+  });
+  document.getElementById('sortSelect').addEventListener('change', renderTable);
+
+  populateRestaurants();
+}
+
+function populateRestaurants() {
+  const cuisine = document.getElementById('cuisineFilter').value;
+  const sel = document.getElementById('restaurantSelect');
+  const list = RESTAURANTS.filter(r => cuisine === 'All' || r.cuisine === cuisine);
+  sel.innerHTML = list.map(r => `<option value="${r.name}">${r.name}</option>`).join('');
+  populateItems();
+}
+
+function populateItems() {
+  const restaurant = getSelectedRestaurant();
+  const sel = document.getElementById('itemSelect');
+  sel.innerHTML = restaurant.items.map(it => `<option value="${it.name}">${it.name}</option>`).join('');
+}
+
+function getSelectedRestaurant() {
+  const name = document.getElementById('restaurantSelect').value;
+  return RESTAURANTS.find(r => r.name === name) || RESTAURANTS[0];
+}
+
+function getSelectedItem() {
+  const restaurant = getSelectedRestaurant();
+  const name = document.getElementById('itemSelect').value;
+  return restaurant.items.find(it => it.name === name) || restaurant.items[0];
+}
+
+function render() {
+  const restaurant = getSelectedRestaurant();
+  const item = getSelectedItem();
+  if (!restaurant || !item) return;
+  const qty = Math.max(1, Math.min(10, parseInt(document.getElementById('qtyInput').value, 10) || 1));
+  const dineTip = parseInt(document.getElementById('dineTipRange').value, 10);
+  const deliveryTip = parseInt(document.getElementById('deliveryTipRange').value, 10);
+
+  const totals = computeTotals(restaurant, item, qty, dineTip, deliveryTip);
+  renderCards(restaurant, item, totals);
+  renderChart();
+  renderTable();
+}
+
+function renderCards(restaurant, item, totals) {
+  const cheapest = Math.min(totals.dine.total, totals.takeaway.total, totals.delivery.total);
+  const priciest = Math.max(totals.dine.total, totals.takeaway.total, totals.delivery.total);
+
+  const extraVsDine = totals.delivery.total - totals.dine.total;
+  const pctVsDine = (extraVsDine / totals.dine.total) * 100;
+  document.getElementById('insightBanner').innerHTML =
+    extraVsDine > 0
+      ? `Ordering <b>${item.name}</b> from <b>${restaurant.name}</b> via delivery costs <b>${fmt(extraVsDine)} (+${pctVsDine.toFixed(0)}%)</b> more than dining in — menu markup, service fee, delivery fee and tip combined.`
+      : `For this order, delivery isn't the most expensive option — check the breakdown below.`;
+
+  const cards = [
+    { key: 'dine', label: 'Dine-in', icon: '🍴', detail: ['Subtotal', fmt(totals.dine.subtotal), 'Tax', fmt(totals.dine.tax), 'Tip', fmt(totals.dine.tip)] },
+    { key: 'takeaway', label: 'Takeaway', icon: '🥡', detail: ['Subtotal', fmt(totals.takeaway.subtotal), 'Tax', fmt(totals.takeaway.tax)] },
+    { key: 'delivery', label: 'Delivery', icon: '🛵', detail: ['Subtotal', fmt(totals.delivery.subtotal), 'Tax', fmt(totals.delivery.tax), 'Service fee', fmt(totals.delivery.serviceFee), 'Delivery fee', fmt(totals.delivery.deliveryFee), ...(totals.delivery.smallOrderFee ? ['Small order fee', fmt(totals.delivery.smallOrderFee)] : []), 'Tip', fmt(totals.delivery.tip)] },
+  ];
+
+  document.getElementById('cardsRow').innerHTML = cards.map(c => {
+    const total = totals[c.key].total;
+    const cls = total === cheapest ? 'card-win' : (total === priciest ? 'card-lose' : '');
+    const rows = [];
+    for (let i = 0; i < c.detail.length; i += 2) {
+      rows.push(`<div class="flex justify-between text-xs text-slate-500 py-0.5"><span>${c.detail[i]}</span><span>${c.detail[i+1]}</span></div>`);
+    }
+    const badge = total === cheapest ? '<span class="text-[10px] font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">BEST VALUE</span>'
+      : (total === priciest ? '<span class="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">MOST EXPENSIVE</span>' : '');
+    return `<div class="rounded-xl bg-white border border-slate-200 p-5 ${cls}">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-sm font-semibold text-slate-700">${c.icon} ${c.label}</div>
+        ${badge}
+      </div>
+      <div class="text-2xl font-bold text-slate-900 mb-3">${fmt(total)}</div>
+      <div class="border-t border-slate-100 pt-2">${rows.join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+let chartInstance = null;
+function renderChart() {
+  const cuisines = [...new Set(RESTAURANTS.map(r => r.cuisine))];
+  const dineTip = parseInt(document.getElementById('dineTipRange').value, 10);
+  const deliveryTip = parseInt(document.getElementById('deliveryTipRange').value, 10);
+
+  const dineAvg = [], takeawayAvg = [], deliveryAvg = [];
+  cuisines.forEach(cu => {
+    const restaurants = RESTAURANTS.filter(r => r.cuisine === cu);
+    let d = 0, t = 0, dl = 0, n = 0;
+    restaurants.forEach(r => {
+      r.items.forEach(it => {
+        const totals = computeTotals(r, it, 1, dineTip, deliveryTip);
+        d += totals.dine.total; t += totals.takeaway.total; dl += totals.delivery.total; n++;
+      });
+    });
+    dineAvg.push(d / n); takeawayAvg.push(t / n); deliveryAvg.push(dl / n);
+  });
+
+  const ctx = document.getElementById('cuisineChart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: cuisines,
+      datasets: [
+        { label: 'Dine-in', data: dineAvg, backgroundColor: '#16a34a' },
+        { label: 'Takeaway', data: takeawayAvg, backgroundColor: '#f59e0b' },
+        { label: 'Delivery', data: deliveryAvg, backgroundColor: '#dc2626' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v } } },
+      plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: ctx2 => `${ctx2.dataset.label}: $${ctx2.parsed.y.toFixed(2)}` } } }
+    }
+  });
+}
+
+function renderTable() {
+  const dineTip = parseInt(document.getElementById('dineTipRange').value, 10);
+  const deliveryTip = parseInt(document.getElementById('deliveryTipRange').value, 10);
+  const sort = document.getElementById('sortSelect').value;
+
+  let rows = allItems().map(({ restaurant, item }) => {
+    const totals = computeTotals(restaurant, item, 1, dineTip, deliveryTip);
+    const markupPct = ((totals.delivery.total - totals.dine.total) / totals.dine.total) * 100;
+    return { restaurant: restaurant.name, item: item.name, totals, markupPct };
+  });
+
+  if (sort === 'markup-desc') rows.sort((a, b) => b.markupPct - a.markupPct);
+  else if (sort === 'markup-asc') rows.sort((a, b) => a.markupPct - b.markupPct);
+  else rows.sort((a, b) => a.restaurant.localeCompare(b.restaurant));
+
+  document.getElementById('tableBody').innerHTML = rows.map(r => `
+    <tr class="border-b border-slate-100 hover:bg-slate-50">
+      <td class="py-2 pr-4">${r.restaurant}</td>
+      <td class="py-2 pr-4">${r.item}</td>
+      <td class="py-2 pr-4 text-right">${fmt(r.totals.dine.total)}</td>
+      <td class="py-2 pr-4 text-right">${fmt(r.totals.takeaway.total)}</td>
+      <td class="py-2 pr-4 text-right">${fmt(r.totals.delivery.total)}</td>
+      <td class="py-2 pr-4 text-right font-semibold ${r.markupPct > 0 ? 'text-red-600' : 'text-green-600'}">${r.markupPct > 0 ? '+' : ''}${r.markupPct.toFixed(0)}%</td>
+    </tr>`).join('');
+}
+
+populateSelectors();
+render();
+</script>
+</body>
+</html>
